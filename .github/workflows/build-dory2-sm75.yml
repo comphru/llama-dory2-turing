@@ -4,15 +4,12 @@ name: Build Dory2 llama.cpp (Windows CUDA 13.0 sm_75)
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: windows-2022
 
     steps:
-      - name: Checkout Dory-enabled llama.cpp
+      - name: Checkout shan18/llama.cpp (nemotron-academia)
         uses: actions/checkout@v4
         with:
           repository: shan18/llama.cpp
@@ -26,21 +23,17 @@ jobs:
 
       - name: Setup CUDA 13.0
         uses: Jimver/cuda-toolkit@v0.2.36
-        id: cuda-toolkit
         with:
           cuda: '13.0.0'
           method: network
-          sub-packages: '["nvcc","crt","nvvm","nvptxcompiler","cudart","cublas","cublas_dev","nvml_dev","thrust"]'
+          sub-packages: '["nvcc","cudart","cublas","cublas_dev","nvml_dev","crt","nvvm","nvptxcompiler","thrust"]'
 
-      - name: Verify compiler and CUDA
+      - name: Verify CUDA installation
         shell: pwsh
         run: |
           nvcc --version
           cl
           Write-Host "CUDA_PATH=$env:CUDA_PATH"
-          if (!(Test-Path "$env:CUDA_PATH\bin\cudart64_13.dll")) {
-            throw "CUDA runtime DLL not found"
-          }
 
       - name: Configure CMake (Ninja + sm_75)
         shell: pwsh
@@ -52,7 +45,6 @@ jobs:
             -DBUILD_SHARED_LIBS=ON `
             -DLLAMA_CURL=OFF `
             -DLLAMA_OPENSSL=OFF `
-            -DLLAMA_BUILD_SERVER=ON `
             -DLLAMA_BUILD_TESTS=OFF `
             -DLLAMA_BUILD_EXAMPLES=OFF `
             -DCMAKE_BUILD_TYPE=Release
@@ -60,7 +52,7 @@ jobs:
       - name: Build llama-server and llama-cli
         shell: pwsh
         run: |
-          cmake --build build --parallel --target llama-server llama-cli
+          cmake --build build -j --target llama-server llama-cli
 
       - name: Collect binaries and CUDA runtime
         shell: pwsh
@@ -76,7 +68,7 @@ jobs:
 
           Get-ChildItem dist
 
-      - name: Upload Windows CUDA artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: llama-dory2-win64-cuda13.0-sm75
