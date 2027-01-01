@@ -54,19 +54,38 @@ jobs:
         run: |
           cmake --build build -j --target llama-server llama-cli
 
+      
       - name: Collect binaries and CUDA runtime
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
+          # Copy llama.cpp executables and backend DLLs
           Copy-Item build\bin\*.exe dist\
           Copy-Item build\bin\*.dll dist\
 
-          Copy-Item "$env:CUDA_PATH\bin\cudart64_13.dll" dist\
-          Copy-Item "$env:CUDA_PATH\bin\cublas64_13.dll" dist\
-          Copy-Item "$env:CUDA_PATH\bin\cublasLt64_13.dll" dist\
+          # CUDA 13.0 runtime DLLs are in bin\x64
+          $cudaBin = Join-Path $env:CUDA_PATH "bin\x64"
 
+          $cudaDlls = @(
+            "cudart64_13.dll",
+            "cublas64_13.dll",
+            "cublasLt64_13.dll"
+          )
+
+          foreach ($dll in $cudaDlls) {
+            $source = Join-Path $cudaBin $dll
+
+            if (-not (Test-Path $source)) {
+              throw "Missing CUDA DLL: $source"
+            }
+
+            Copy-Item $source dist\
+          }
+
+          Write-Host "Collected files:"
           Get-ChildItem dist
+
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
