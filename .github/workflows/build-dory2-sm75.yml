@@ -1,0 +1,85 @@
+
+name: Build Dory2 llama.cpp (Windows CUDA 13.0 sm_75)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout Dory-enabled llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: shan18/llama.cpp
+          ref: c7a2009584dce855eb7dece379010e89f1ceb521
+          fetch-depth: 1
+
+      - name: Setup MSVC x64 Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Setup CUDA 13.0
+        uses: Jimver/cuda-toolkit@v0.2.36
+        id: cuda-toolkit
+        with:
+          cuda: '13.0.0'
+          method: network
+          sub-packages: '["nvcc","crt","nvvm","nvptxcompiler","cudart","cublas","cublas_dev","nvml_dev","thrust"]'
+
+      - name: Verify compiler and CUDA
+        shell: pwsh
+        run: |
+          nvcc --version
+          cl
+          Write-Host "CUDA_PATH=$env:CUDA_PATH"
+          if (!(Test-Path "$env:CUDA_PATH\bin\cudart64_13.dll")) {
+            throw "CUDA runtime DLL not found"
+          }
+
+      - name: Configure CMake (Ninja + sm_75)
+        shell: pwsh
+        run: |
+          cmake -B build -G Ninja `
+            -DGGML_CUDA=ON `
+            -DGGML_NATIVE=OFF `
+            -DCMAKE_CUDA_ARCHITECTURES=75 `
+            -DBUILD_SHARED_LIBS=ON `
+            -DLLAMA_CURL=OFF `
+            -DLLAMA_OPENSSL=OFF `
+            -DLLAMA_BUILD_SERVER=ON `
+            -DLLAMA_BUILD_TESTS=OFF `
+            -DLLAMA_BUILD_EXAMPLES=OFF `
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build llama-server and llama-cli
+        shell: pwsh
+        run: |
+          cmake --build build --parallel --target llama-server llama-cli
+
+      - name: Collect binaries and CUDA runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          Copy-Item build\bin\*.exe dist\
+          Copy-Item build\bin\*.dll dist\
+
+          Copy-Item "$env:CUDA_PATH\bin\cudart64_13.dll" dist\
+          Copy-Item "$env:CUDA_PATH\bin\cublas64_13.dll" dist\
+          Copy-Item "$env:CUDA_PATH\bin\cublasLt64_13.dll" dist\
+
+          Get-ChildItem dist
+
+      - name: Upload Windows CUDA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-dory2-win64-cuda13.0-sm75
+          path: dist\
+          if-no-files-found: error
+          retention-days: 30
